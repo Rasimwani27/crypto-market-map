@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Market Map</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="stage"></div>
+<div id="labels"></div>
+<div id="loading">Building the galaxy…</div>
+
+<header id="top">
+  <div class="brand"><span class="logo"></span>Crypto Market Map</div>
+  <div id="globals" class="globals"></div>
+  <div class="spacer"></div>
+  <div class="seg" id="win" title="How many days the correlations look back">
+    <button data-w="30" class="on">30d</button><button data-w="90">90d</button><button data-w="180">180d</button>
+  </div>
+  <button class="ghost" id="open-news">News</button>
+  <button class="ghost" id="open-heat">Heatmap</button>
+  <span id="updated" class="muted small"></span>
+</header>
+
+<nav id="lenses">
+  <button data-mode="eco" class="on"><b>Ecosystems</b><span>what is built on what</span></button>
+  <button data-mode="macro"><b>World forces</b><span>dollar, stocks, gold, oil → crypto</span></button>
+  <button data-mode="leader"><b>Follow the leader</b><span>who copies Bitcoin, and how hard</span></button>
+  <button data-mode="movers"><b>Today's movers</b><span>who is up and down</span></button>
+  <button data-mode="news"><b>News heat</b><span>what's being talked about</span></button>
+</nav>
+<div id="lens-help"></div>
+
+<aside id="story">
+  <h2>What's happening</h2>
+  <div id="insights"><div class="skeleton">Reading the market…</div></div>
+</aside>
+
+<aside id="detail" hidden>
+  <button class="close" id="close-detail" aria-label="Close">×</button>
+  <div id="detail-body"></div>
+</aside>
+
+<div id="tip" hidden></div>
+
+<footer id="ticker"><div class="ticker-label">LIVE NEWS</div><div class="ticker-track"><div id="ticker-inner"></div></div></footer>
+
+<div id="drawer" hidden>
+  <div class="drawer-head">
+    <h2 id="drawer-title"></h2>
+    <div class="spacer"></div>
+    <div id="drawer-tools"></div>
+    <button class="close" id="close-drawer" aria-label="Close">×</button>
+  </div>
+  <div id="drawer-body"></div>
+</div>
+
+<div id="hint" class="muted small">Drag to rotate · scroll to zoom · right-drag to move · click a planet</div>
+
+<script src="/vendor/three.min.js"></script>
+<script src="/vendor/OrbitControls.js"></script>
+<script src="/vendor/CSS2DRenderer.js"></script>
+<script src="/vendor/CopyShader.js"></script>
+<script src="/vendor/LuminosityHighPassShader.js"></script>
+<script src="/vendor/EffectComposer.js"></script>
+<script src="/vendor/RenderPass.js"></script>
+<script src="/vendor/ShaderPass.js"></script>
+<script src="/vendor/UnrealBloomPass.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

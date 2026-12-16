@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Market Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/easy.css">
+</head>
+<body>
+<div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="grid-bg" aria-hidden="true"></div>
+
+<div class="tape" aria-label="Live prices"><div class="tape-inner" id="tape"></div></div>
+
+<nav class="nav">
+  <a class="brand" href="#top"><span class="logo"></span>Crypto&nbsp;Market&nbsp;Map</a>
+  <div class="links">
+    <a href="#forces">Forces</a><a href="#market">Market</a><a href="#coin">My coin</a><a href="#swing">Swing</a><a href="#samebet">Same bet</a><a href="#families">Families</a><a href="#news">News</a>
+  </div>
+  <div class="nav-right"><span class="live"><i></i><span id="updated">connecting…</span></span><a class="btn-ghost" href="/galaxy.html">3D galaxy ↗</a></div>
+</nav>
+
+<main>
+  <section class="hero" id="top">
+    <div class="hero-text">
+      <div class="eyebrow" id="mood-eyebrow">Reading the market…</div>
+      <h1 id="headline">Loading<span class="grad">…</span></h1>
+      <p class="why" id="why"></p>
+      <div class="stats" id="hero-stats"></div>
+    </div>
+    <div class="hero-art">
+      <div id="orbit"></div>
+      <div class="orbit-cap">Bitcoin at the centre, every coin in orbit.<br><b class="up">Green</b> planets are up today, <b class="down">red</b> are down. Bigger = more valuable.</div>
+    </div>
+  </section>
+
+  <section class="sec reveal" id="forces">
+    <div class="sec-head"><span class="num">01</span><div><h2>What's pushing crypto?</h2><p>The outside world pulls crypto up or down. Here's the tug-of-war right now.</p></div></div>
+    <div class="forces-top">
+      <div class="gauge-card glass">
+        <svg viewBox="0 0 220 130" class="gauge" aria-hidden="true">
+          <defs><linearGradient id="gg" x1="0" x2="1"><stop offset="0" stop-color="#fb7185"/><stop offset=".5" stop-color="#fbbf24"/><stop offset="1" stop-color="#34d399"/></linearGradient></defs>
+          <path d="M20 115 A90 90 0 0 1 200 115" fill="none" stroke="#1d2233" stroke-width="16" stroke-linecap="round"/>
+          <path d="M20 115 A90 90 0 0 1 200 115" fill="none" stroke="url(#gg)" stroke-width="16" stroke-linecap="round" opacity=".9"/>
+          <g id="needle" style="transform-origin:110px 115px"><line x1="110" y1="115" x2="110" y2="38" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><circle cx="110" cy="115" r="8" fill="#fff"/></g>
+        </svg>
+        <div class="gauge-val" id="gauge-val">–</div>
+        <div class="gauge-lbl" id="gauge-lbl">Market mood</div>
+        <p class="tiny">Our score from today's move, this week's move, the fear index and the news tone. 0 = panic, 100 = euphoria.</p>
+      </div>
+      <div class="tug glass">
+        <div class="tug-sides"><span class="down">◀ Pulling crypto DOWN</span><span class="up">Pulling crypto UP ▶</span></div>
+        <div class="tug-track"><div class="tug-fill" id="tug-fill"></div><div class="tug-ball" id="tug-ball">₿</div></div>
+        <div class="tug-teams"><div id="team-down"></div><div id="team-up"></div></div>
+        <div class="tug-verdict" id="tug-verdict"></div>
+      </div>
+    </div>
+    <div class="drivers" id="drivers"></div>
+  </section>
+
+  <section class="sec reveal" id="market">
+    <div class="sec-head"><span class="num">02</span><div><h2>The whole market in one picture</h2><p>Every box is a coin. Bigger box = bigger coin. Colour = today's move. Click one to look inside.</p></div></div>
+    <div class="treemap glass" id="treemap"></div>
+    <div class="scale"><span>−8%</span><i></i><span>0</span><i class="pos"></i><span>+8%</span></div>
+  </section>
+
+  <section class="sec reveal" id="coin">
+    <div class="sec-head"><span class="num">03</span><div><h2>Check my coin</h2><p>Pick a coin and get straight answers.</p></div></div>
+    <div class="picker" id="picker"></div>
+    <div id="coin-answer"></div>
+  </section>
+
+  <section class="sec reveal" id="swing">
+    <div class="sec-head"><span class="num">04</span><div><h2>If Bitcoin moves 10%…</h2><p>…this is how far each coin usually moves (last 90 days). Past the orange line = wilder than Bitcoin.</p></div></div>
+    <div class="glass swing" id="multiplier"></div>
+  </section>
+
+  <section class="sec reveal" id="samebet">
+    <div class="sec-head"><span class="num">05</span><div><h2>Which coins are really the same bet?</h2><p>Coins in the first zone rise and fall with Bitcoin. Holding five of them is not diversifying.</p></div></div>
+    <div class="zones" id="zones"></div>
+  </section>
+
+  <section class="sec reveal" id="families">
+    <div class="sec-head"><span class="num">06</span><div><h2>Families</h2><p>Coins built on a chain, backed by an asset, or companies that hold it. When the parent falls, the family usually follows.</p></div></div>
+    <div class="fams" id="fams"></div>
+  </section>
+
+  <section class="sec reveal" id="news">
+    <div class="sec-head"><span class="num">07</span><div><h2>News right now</h2><p>Latest headlines. The glow is a rough mood: green sounds good, red sounds bad.</p></div></div>
+    <div class="newsgrid" id="newslist"></div>
+  </section>
+</main>
+
+<footer>
+  <div><b>Crypto Market Map</b> · data from Bybit, Yahoo Finance, CoinGecko and public news feeds, refreshed every 5 minutes.</div>
+  <div class="muted">Describes the recent past. Not a prediction, not financial advice.</div>
+</footer>
+
+<script src="/vendor/three.min.js"></script>
+<script src="/vendor/CopyShader.js"></script>
+<script src="/vendor/LuminosityHighPassShader.js"></script>
+<script src="/vendor/EffectComposer.js"></script>
+<script src="/vendor/RenderPass.js"></script>
+<script src="/vendor/ShaderPass.js"></script>
+<script src="/vendor/UnrealBloomPass.js"></script>
+<script src="/easy.js"></script>
+</body>
+</html>
