@@ -587,8 +587,10 @@ function updateOrbit() {
     if (n.image) {
       const img = new Image();
       img.crossOrigin = "anonymous";
-      img.onload = () => { if (!ORB.planets.includes(p)) return; p.sprite.material.map?.dispose(); p.sprite.material.map = planetTex(n, img); p.sprite.material.needsUpdate = true; };
-      img.src = n.image;
+      img.onload = () => { if (!ORB.planets.includes(p)) return; p.sprite.material.map?.dispose(); p.sprite.material.map = planetTex(n, img); p.sprite.material.needsUpdate = true; p.logo = true; };
+      img.onerror = () => (p.logo = false);
+      // separate URL so the browser does not reuse the copy cached by plain <img> tags (no CORS headers)
+      img.src = n.image + (n.image.includes("?") ? "&" : "?") + "webgl=1";
     }
   });
 }

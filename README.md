@@ -1,12 +1,33 @@
-# Crypto Market Map
+<div align="center">
+
+# 🪐 Crypto Market Map
 
 **What is moving crypto today, explained in plain English.**
 
-A live, local dashboard that shows how crypto is connected: to Bitcoin, to each other, and to the outside world (US stocks, the dollar, interest rates, gold, oil, fear). Think of the "who supplies whom" maps banks use for sectors, rebuilt around crypto and written so anyone can read it.
+[![Live demo](https://img.shields.io/badge/Live_demo-crypto--market--map-ff8c1a?style=for-the-badge&logo=vercel&logoColor=white)](https://crypto-market-map-seven.vercel.app)
 
-### 🔴 Live: **https://crypto-market-map-seven.vercel.app**
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![three.js](https://img.shields.io/badge/three.js-3D-000000?logo=threedotjs&logoColor=white)
+![Vercel](https://img.shields.io/badge/Deployed_on-Vercel-000000?logo=vercel&logoColor=white)
+![Data](https://img.shields.io/badge/data-live,_every_5_min-34d399)
+![License](https://img.shields.io/badge/license-MIT-a78bfa)
 
-![Hero](docs/hero.png)
+</div>
+
+A live dashboard that shows how crypto is connected: to Bitcoin, to each other, and to the outside world (US stocks, the dollar, interest rates, gold, oil, fear). Think of the "who supplies whom" maps banks use for sectors, rebuilt around crypto and written so anyone can read it.
+
+![Hero: Bitcoin as the sun, every coin a planet](docs/hero.png)
+
+<p align="center"><i>Bitcoin is the sun, every coin a planet with its logo. Green glow = up today, red = down. Drag to spin, click a planet to open it.</i></p>
+
+## Highlights
+
+- **One-sentence verdict** on the day, and whether the move comes from the outside world or from inside crypto
+- **Live 3D solar system** (three.js with a shader-animated sun, bloom, asteroid belt and logo planets)
+- **Tug-of-war** of stocks, the dollar, rates, fear, gold and oil, weighted by how strongly each is linked to Bitcoin
+- **Market heatmap**, **coin checker** with plain answers, **"if BTC moves 10%"** multipliers, **same-bet** clusters, **coin families** and **tagged news**
+- **Free data, no API keys**: Bybit, Yahoo Finance, CoinGecko and public RSS feeds
+- **Fast**: a full refresh of 64 markets, all pairwise correlations and the news takes about 6 seconds
 
 ## What you get
 
@@ -22,9 +43,19 @@ A live, local dashboard that shows how crypto is connected: to Bitcoin, to each 
 | **07 News** | Latest crypto and macro headlines, tagged by coin, with a rough mood. |
 | **3D galaxy** | An optional interactive 3D map with five "lenses" (ecosystems, world forces, follow the leader, movers, news heat). |
 
+### What's pushing crypto
 ![Forces](docs/forces.png)
+
+### The whole market in one picture
 ![Market](docs/market.png)
+
+### Check my coin
+![Check my coin](docs/coin.png)
+
+### Same bet?
 ![Same bet](docs/samebet.png)
+
+### Families
 ![Families](docs/families.png)
 
 ## Run it
