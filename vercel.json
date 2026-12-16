@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "static",
+  "regions": ["bom1"],
+  "functions": {
+    "api/index.py": { "maxDuration": 60, "includeFiles": "{server.py,universe.py}" }
+  },
+  "rewrites": [
+    { "source": "/api/snapshot", "destination": "/api/index" },
+    { "source": "/api/node", "destination": "/api/index" }
+  ]
+}

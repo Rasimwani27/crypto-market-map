@@ -1,0 +1,6 @@
+data/
+docs/
+__pycache__/
+*.pyc
+start.bat
+start.sh

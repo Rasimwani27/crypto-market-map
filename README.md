@@ -4,6 +4,8 @@
 
 A live, local dashboard that shows how crypto is connected: to Bitcoin, to each other, and to the outside world (US stocks, the dollar, interest rates, gold, oil, fear). Think of the "who supplies whom" maps banks use for sectors, rebuilt around crypto and written so anyone can read it.
 
+### 🔴 Live: **https://crypto-market-map-seven.vercel.app**
+
 ![Hero](docs/hero.png)
 
 ## What you get
@@ -38,6 +40,16 @@ Then open **http://127.0.0.1:43210**. On Windows you can just double-click `star
 
 The first start downloads about two years of daily prices (about a minute). After that, data refreshes every 5 minutes in the background, and the last good copy is cached in `./data/` so the page opens instantly next time.
 
+## Deploy your own (Vercel)
+
+The repo deploys to Vercel as-is: `static/` is served as the website and `api/index.py` is a Python function that downloads fresh data and returns it for `/api/snapshot` and `/api/node`. Vercel's CDN caches each response for 5 minutes, so the site stays fast and the data stays at most about 5 minutes old.
+
+```bash
+npx vercel deploy --prod
+```
+
+`vercel.json` pins the function to Vercel's Mumbai region (`bom1`), because Bybit refuses connections from US servers. Pick another non-US region if you prefer.
+
 ## Data sources
 
 All free, no API keys:
@@ -60,6 +72,8 @@ All free, no API keys:
 
 ```
 server.py      data download, analytics, small HTTP server (stdlib + numpy + pandas)
+api/index.py   the same, as a Vercel serverless function
+vercel.json    Vercel settings: static site + function, region, rewrites
 universe.py    coins, markets, known links, news keywords and feeds
 static/        the page (index.html, easy.js, easy.css) and the 3D galaxy (galaxy.html, app.js, style.css)
 static/vendor  three.js r147 and its examples (MIT licence)

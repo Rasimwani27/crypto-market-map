@@ -24,6 +24,7 @@ import traceback
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -49,16 +50,17 @@ PRICES: dict[str, pd.Series] = {}
 
 
 # ----------------------------------------------------------------------------- fetching
-def _get(url: str, timeout: float = 25.0, raw: bool = False):
+def _get(url: str, timeout: float = 25.0, raw: bool = False, attempts: int = 3):
     last = None
-    for attempt in range(3):
+    for attempt in range(attempts):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
                 body = r.read()
             return body if raw else json.loads(body)
         except Exception as exc:  # network blip or rate limit: back off and retry
             last = exc
-            time.sleep(1.5 * (attempt + 1))
+            if attempt + 1 < attempts:
+                time.sleep(1.5 * (attempt + 1))
     raise RuntimeError(f"{url.split('?')[0]}: {last}")
 
 
@@ -132,11 +134,17 @@ def _has(text: str, word: str) -> bool:
     return re.search(r"(?<![a-z0-9])" + re.escape(word) + r"(?![a-z0-9])", text) is not None
 
 
+def _feed(url: str):
+    return ET.fromstring(_get(url, raw=True, timeout=15, attempts=2))
+
+
 def fetch_news() -> tuple[list[dict], list[str]]:
     items, errors = [], []
-    for source, kind, url in U.RSS_FEEDS:
+    with ThreadPoolExecutor(max_workers=len(U.RSS_FEEDS)) as pool:
+        roots = {f: pool.submit(_feed, f[2]) for f in U.RSS_FEEDS}
+    for (source, kind, url), fut in roots.items():
         try:
-            root = ET.fromstring(_get(url, raw=True))
+            root = fut.result()
         except Exception as exc:
             errors.append(f"news {source}: {exc}")
             continue
@@ -186,6 +194,33 @@ def _returns(a: pd.Series, b: pd.Series, days: int, lag: int = 0) -> tuple[np.nd
     if len(x) < max(10, days // 7):
         return None
     return x, y
+
+
+def corr_matrices(prices: dict, ids: list) -> dict:
+    """Every pairwise correlation, computed exactly like corr() (dates both traded, closed days only,
+    log returns, window and minimum-length rules) but with plain numpy so it takes well under a second."""
+    today = pd.Timestamp.now(tz="UTC").normalize()
+    px = pd.DataFrame({k: prices[k] for k in ids}).sort_index()
+    px = px[px.index < today]
+    dates = px.index.values
+    logs = np.log(px.to_numpy(dtype="float64"))
+    have = ~np.isnan(logs)
+    starts = {w: (today - pd.Timedelta(days=w)).to_datetime64() for w in WINDOWS}
+    out = {str(w): [[1.0 if i == j else None for j in range(len(ids))] for i in range(len(ids))] for w in WINDOWS}
+    for i in range(len(ids)):
+        for j in range(i + 1, len(ids)):
+            rows = np.flatnonzero(have[:, i] & have[:, j])
+            if len(rows) < 3:
+                continue
+            ra, rb, rd = np.diff(logs[rows, i]), np.diff(logs[rows, j]), dates[rows][1:]
+            for w in WINDOWS:
+                m = rd >= starts[w]
+                x, y = ra[m], rb[m]
+                if len(x) < max(10, w // 7) or x.std() == 0 or y.std() == 0:
+                    continue
+                c = round(float(np.corrcoef(x, y)[0, 1]), 3)
+                out[str(w)][i][j] = out[str(w)][j][i] = c
+    return out
 
 
 def corr(a, b, days, lag=0):
@@ -271,21 +306,7 @@ def build_snapshot(prices, sources, derivs, caps, glob, news, errors) -> dict:
             "news72h": news_count.get(k, 0),
             "news_mood": round(float(np.mean(news_score[k])), 2) if news_score.get(k) else None,
         })
-    matrix = {}
-    for w in WINDOWS:
-        mat = []
-        for i, a in enumerate(ids):
-            row = []
-            for j, b in enumerate(ids):
-                if i == j:
-                    row.append(1.0)
-                elif j < i:
-                    row.append(mat[j][i])
-                else:
-                    c = corr(prices[a], prices[b], w)
-                    row.append(None if c is None else round(c, 3))
-            mat.append(row)
-        matrix[str(w)] = mat
+    matrix = corr_matrices(prices, ids)
     links = [{"source": a, "target": b, "kind": kind, "why": why} for a, b, kind, why in U.LINKS if a in prices and b in prices]
     # Plain-language read of what BTC is tracking now (30 and 90 days).
     tracking = []
@@ -313,32 +334,38 @@ def build_snapshot(prices, sources, derivs, caps, glob, news, errors) -> dict:
 
 
 # ----------------------------------------------------------------------------- refresh loop
+def _fetch_one(job):
+    kind, k, v = job
+    if kind == "crypto":
+        s, src = fetch_bybit_daily(v[3])
+        return k, s, f"Bybit {src}"
+    return k, fetch_yahoo_daily(v[3]), f"Yahoo {v[3]}"
+
+
 def refresh_once() -> None:
     errors: list[str] = []
     prices: dict[str, pd.Series] = {}
     sources: dict[str, str] = {}
-    for k, v in U.CRYPTO.items():
+    jobs = [("crypto", k, v) for k, v in U.CRYPTO.items()] + [("market", k, v) for k, v in U.MARKETS.items()]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = {pool.submit(_fetch_one, j): j for j in jobs}
+        side = {"derivs": pool.submit(fetch_derivatives), "cg": pool.submit(fetch_coingecko), "news": pool.submit(fetch_news)}
+        for f in as_completed(futures):
+            k = futures[f][1]
+            try:
+                k, s, src = f.result()
+                prices[k], sources[k] = s, src
+            except Exception as exc:
+                errors.append(f"{k}: {exc}")
         try:
-            s, src = fetch_bybit_daily(v[3])
-            prices[k], sources[k] = s, f"Bybit {src}"
+            derivs = side["derivs"].result()
         except Exception as exc:
-            errors.append(f"{k}: {exc}")
-        time.sleep(0.15)
-    for k, v in U.MARKETS.items():
-        try:
-            prices[k], sources[k] = fetch_yahoo_daily(v[3]), f"Yahoo {v[3]}"
-        except Exception as exc:
-            errors.append(f"{k}: {exc}")
-        time.sleep(0.2)
-    try:
-        derivs = fetch_derivatives()
-    except Exception as exc:
-        derivs = {}
-        errors.append(f"funding/OI: {exc}")
-    caps, glob = fetch_coingecko()
+            derivs = {}
+            errors.append(f"funding/OI: {exc}")
+        caps, glob = side["cg"].result()
+        news, news_errors = side["news"].result()
     if not caps:
         errors.append("CoinGecko market caps unavailable (rate limit?)")
-    news, news_errors = fetch_news()
     errors += news_errors
     cutoff = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=HISTORY_DAYS)
     prices = {k: s[s.index >= cutoff] for k, s in prices.items() if len(s) > 10}
