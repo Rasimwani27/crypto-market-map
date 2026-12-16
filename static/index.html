@@ -23,19 +23,21 @@
   <div class="nav-right"><span class="live"><i></i><span id="updated">connecting…</span></span><a class="btn-ghost" href="/galaxy.html">3D galaxy ↗</a></div>
 </nav>
 
+<section class="hero" id="top">
+  <div id="orbit"></div>
+  <div class="hero-overlay">
+    <div class="eyebrow" id="mood-eyebrow">Reading the market…</div>
+    <h1 id="headline">Loading<span class="grad">…</span></h1>
+    <p class="why" id="why"></p>
+  </div>
+  <div class="hero-bottom">
+    <div class="stats" id="hero-stats"></div>
+    <div class="orbit-cap">Bitcoin is the sun, every coin a planet. <b class="up">Green glow</b> = up today, <b class="down">red</b> = down, bigger = more valuable.<br><span>Drag to spin · hover a planet · click it to open</span></div>
+  </div>
+  <div id="otip" hidden></div>
+</section>
+
 <main>
-  <section class="hero" id="top">
-    <div class="hero-text">
-      <div class="eyebrow" id="mood-eyebrow">Reading the market…</div>
-      <h1 id="headline">Loading<span class="grad">…</span></h1>
-      <p class="why" id="why"></p>
-      <div class="stats" id="hero-stats"></div>
-    </div>
-    <div class="hero-art">
-      <div id="orbit"></div>
-      <div class="orbit-cap">Bitcoin at the centre, every coin in orbit.<br><b class="up">Green</b> planets are up today, <b class="down">red</b> are down. Bigger = more valuable.</div>
-    </div>
-  </section>
 
   <section class="sec reveal" id="forces">
     <div class="sec-head"><span class="num">01</span><div><h2>What's pushing crypto?</h2><p>The outside world pulls crypto up or down. Here's the tug-of-war right now.</p></div></div>
@@ -100,6 +102,7 @@
 </footer>
 
 <script src="/vendor/three.min.js"></script>
+<script src="/vendor/OrbitControls.js"></script>
 <script src="/vendor/CopyShader.js"></script>
 <script src="/vendor/LuminosityHighPassShader.js"></script>
 <script src="/vendor/EffectComposer.js"></script>

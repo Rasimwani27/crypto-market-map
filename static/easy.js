@@ -102,7 +102,7 @@ function renderHero() {
     : mc < 0.5 ? ["A quiet day", "in crypto."] : mc < 2 ? ["Crypto is", "edging up."] : mc < 5 ? ["Good day", "for crypto."] : ["Crypto is", "ripping."];
   const [c1, c2, c3] = mc < -0.5 ? ["#fb7185", "#f472b6", "#a78bfa"] : mc > 0.5 ? ["#34d399", "#22d3ee", "#a78bfa"] : ["#fbbf24", "#f472b6", "#a78bfa"];
   const h = $("#headline");
-  h.innerHTML = `${a}<br><span class="grad">${b}</span>`;
+  h.innerHTML = `${a} <span class="grad">${b}</span>`;
   h.style.setProperty("--c1", c1); h.style.setProperty("--c2", c2); h.style.setProperty("--c3", c3);
   const mood = moodScore();
   $("#mood-eyebrow").innerHTML = `<span style="color:${c1}">●</span> Market mood: ${mood.label} · ${mood.v}/100`;
@@ -330,80 +330,266 @@ function renderNews() {
   }).join("");
 }
 
-// ----------------------------------------------------------------------------- hero orbit (three.js)
-const ORB = { ok: false };
+// ----------------------------------------------------------------------------- hero: 3D solar system (three.js)
+const ORB = { ok: false, planets: [], hover: null, intro: 0, visible: true };
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = 4;
+  return t;
+}
+function glowTex(stops) {
+  return canvasTex(256, 256, (g, w) => {
+    const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    stops.forEach(([o, c]) => r.addColorStop(o, c));
+    g.fillStyle = r; g.fillRect(0, 0, w, w);
+  });
+}
+function moveRGB(v) { return (v ?? 0) >= 0 ? "52,211,153" : "251,113,133"; }
+function planetTex(n, img) {
+  const col = moveRGB(n.chg1d), a = 0.35 + 0.65 * Math.min(1, Math.abs(n.chg1d ?? 0) / 6);
+  return canvasTex(256, 256, (g, S) => {
+    const r = g.createRadialGradient(S / 2, S / 2, S * 0.3, S / 2, S / 2, S / 2);
+    r.addColorStop(0, `rgba(${col},${0.75 * a})`); r.addColorStop(0.45, `rgba(${col},${0.25 * a})`); r.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = r; g.fillRect(0, 0, S, S);
+    g.beginPath(); g.arc(S / 2, S / 2, S * 0.31, 0, Math.PI * 2);
+    const disk = g.createRadialGradient(S * 0.42, S * 0.4, 4, S / 2, S / 2, S * 0.31);
+    disk.addColorStop(0, "#2a3050"); disk.addColorStop(1, "#090b14");
+    g.fillStyle = disk; g.fill();
+    if (img) {
+      g.save(); g.beginPath(); g.arc(S / 2, S / 2, S * 0.255, 0, Math.PI * 2); g.clip();
+      g.drawImage(img, S / 2 - S * 0.255, S / 2 - S * 0.255, S * 0.51, S * 0.51); g.restore();
+    } else {
+      g.fillStyle = "#fff"; g.font = `700 ${S * 0.13}px "Space Grotesk", sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+      g.fillText(n.id, S / 2, S / 2);
+    }
+    g.beginPath(); g.arc(S / 2, S / 2, S * 0.315, 0, Math.PI * 2);
+    g.lineWidth = S * 0.028; g.strokeStyle = `rgba(${col},${0.55 + 0.45 * a})`; g.stroke();
+    // specular highlight so it reads as a sphere
+    const hl = g.createRadialGradient(S * 0.38, S * 0.34, 0, S * 0.38, S * 0.34, S * 0.22);
+    hl.addColorStop(0, "rgba(255,255,255,.28)"); hl.addColorStop(1, "rgba(255,255,255,0)");
+    g.beginPath(); g.arc(S / 2, S / 2, S * 0.31, 0, Math.PI * 2); g.fillStyle = hl; g.fill();
+  });
+}
+function labelTex(text, sub, subColor) {
+  return canvasTex(512, 128, (g, w, h) => {
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.shadowColor = "rgba(0,0,0,.9)"; g.shadowBlur = 14;
+    g.font = `700 54px "Space Grotesk", sans-serif`; g.fillStyle = "#fff";
+    g.fillText(text, w / 2, h * 0.34);
+    if (sub) { g.font = `700 40px "Inter", sans-serif`; g.fillStyle = subColor; g.fillText(sub, w / 2, h * 0.78); }
+  });
+}
+
+const SUN_VS = `varying vec3 vPos; varying vec3 vN; varying vec3 vV;
+void main(){ vPos = position; vN = normalize(normalMatrix * normal); vec4 mv = modelViewMatrix * vec4(position, 1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`;
+const SUN_FS = `uniform float uTime; varying vec3 vPos; varying vec3 vN; varying vec3 vV;
+float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float fbm(vec3 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+void main(){
+  vec3 p = normalize(vPos) * 2.6;
+  float q = fbm(p + vec3(uTime * 0.12, uTime * 0.07, 0.0));
+  float n = fbm(p * 1.6 + q * 2.2 + vec3(0.0, 0.0, uTime * 0.05));
+  vec3 deep = vec3(0.85, 0.22, 0.0), mid = vec3(1.0, 0.55, 0.08), hot = vec3(1.0, 0.88, 0.55);
+  vec3 col = mix(deep, mid, smoothstep(0.25, 0.55, n));
+  col = mix(col, hot, smoothstep(0.55, 0.82, n));
+  float rim = pow(1.0 - max(dot(vN, vV), 0.0), 2.2);
+  col += vec3(1.0, 0.45, 0.08) * rim * 0.9;
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
 function initOrbit() {
   const el = $("#orbit");
-  try {
-    ORB.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  } catch { el.innerHTML = ""; return; }
-  const r = ORB.renderer;
-  r.setPixelRatio(Math.min(devicePixelRatio, 2));
+  let r;
+  try { r = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" }); } catch { return; }
+  ORB.renderer = r;
+  r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  r.setClearColor(0x06070d, 1);
   el.appendChild(r.domElement);
-  ORB.scene = new THREE.Scene();
-  ORB.camera = new THREE.PerspectiveCamera(42, 1, 1, 4000);
-  ORB.camera.position.set(0, 210, 560);
-  ORB.camera.lookAt(0, 0, 0);
+  const scene = (ORB.scene = new THREE.Scene());
+  scene.fog = new THREE.FogExp2(0x06070d, 0.00035);
+  const cam = (ORB.camera = new THREE.PerspectiveCamera(45, 1, 1, 6000));
+  cam.position.set(0, 230, 640);
   ORB.composer = new THREE.EffectComposer(r);
-  ORB.composer.addPass(new THREE.RenderPass(ORB.scene, ORB.camera));
-  ORB.bloom = new THREE.UnrealBloomPass(new THREE.Vector2(512, 512), 0.85, 0.6, 0.1);
-  ORB.composer.addPass(ORB.bloom);
-  ORB.scene.add(new THREE.AmbientLight(0xffffff, 0.55));
-  ORB.scene.add(new THREE.PointLight(0xffa64d, 2.2, 1500));
-  ORB.sphere = new THREE.SphereGeometry(1, 32, 24);
-  ORB.sun = new THREE.Mesh(ORB.sphere, new THREE.MeshBasicMaterial({ color: 0xff8c1a }));
-  ORB.sun.scale.setScalar(46);
-  ORB.scene.add(ORB.sun);
-  const corona = new THREE.Mesh(ORB.sphere, new THREE.MeshBasicMaterial({ color: 0xff7a00, transparent: true, opacity: 0.12 }));
-  corona.scale.setScalar(64); ORB.scene.add(corona); ORB.corona = corona;
-  ORB.system = new THREE.Group();
-  ORB.system.rotation.x = 0.32; ORB.system.rotation.z = -0.12;
-  ORB.scene.add(ORB.system);
-  for (const rad of [120, 185, 250]) {
-    const pts = [];
-    for (let i = 0; i <= 128; i++) { const a = (i / 128) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * rad, 0, Math.sin(a) * rad)); }
-    ORB.system.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x8b7cf6, transparent: true, opacity: 0.22 })));
+  ORB.composer.addPass(new THREE.RenderPass(scene, cam));
+  ORB.composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(512, 512), 0.9, 0.65, 0.55));
+
+  // controls: drag to spin, page still scrolls
+  if (THREE.OrbitControls) {
+    const c = (ORB.controls = new THREE.OrbitControls(cam, r.domElement));
+    Object.assign(c, { enableZoom: false, enablePan: false, enableDamping: true, dampingFactor: 0.06, autoRotate: true, autoRotateSpeed: 0.45,
+      minPolarAngle: 0.75, maxPolarAngle: 1.5, rotateSpeed: 0.55 });
+    r.domElement.style.touchAction = "pan-y";
   }
-  const n = 900, p = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, rr = 280 + Math.random() * 900, y = (Math.random() - 0.5) * 900; p.set([Math.cos(a) * rr, y, Math.sin(a) * rr - 300], i * 3); }
-  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3));
-  ORB.scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xaab4ff, size: 2, transparent: true, opacity: 0.6 })));
-  ORB.planets = [];
-  ORB.mouse = { x: 0, y: 0 };
-  addEventListener("pointermove", (e) => { ORB.mouse.x = e.clientX / innerWidth - 0.5; ORB.mouse.y = e.clientY / innerHeight - 0.5; });
-  const resize = () => { const w = el.clientWidth, h = el.clientHeight; r.setSize(w, h); ORB.composer.setSize(w, h); ORB.camera.aspect = w / h; ORB.camera.updateProjectionMatrix(); };
+
+  // nebula + stars
+  const neb = [["#7c3aed", -700, 220, -1300, 1500], ["#0891b2", 800, -80, -1400, 1500], ["#c2410c", 120, -420, -1100, 1100]];
+  for (const [c, x, y, z, s] of neb) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex([[0, c + "66"], [0.4, c + "22"], [1, c + "00"]]), blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    sp.position.set(x, y, z); sp.scale.setScalar(s); scene.add(sp);
+  }
+  const dot = glowTex([[0, "rgba(255,255,255,1)"], [0.25, "rgba(255,255,255,.8)"], [1, "rgba(255,255,255,0)"]]);
+  ORB.stars = [];
+  for (const [count, size, op] of [[1800, 5, 0.75], [500, 9, 0.9]]) {
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      const rr = 1200 + Math.random() * 2200, t = Math.random() * Math.PI * 2, u = Math.acos(2 * Math.random() - 1);
+      pos.set([rr * Math.sin(u) * Math.cos(t), rr * Math.cos(u) * 0.6, rr * Math.sin(u) * Math.sin(t)], i * 3);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const m = new THREE.PointsMaterial({ size, map: dot, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xc7d2ff, fog: false });
+    const pts = new THREE.Points(g, m); scene.add(pts); ORB.stars.push(pts);
+  }
+
+  // the sun
+  ORB.sunMat = new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 } }, vertexShader: SUN_VS, fragmentShader: SUN_FS });
+  ORB.sun = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), ORB.sunMat);
+  ORB.sun.scale.setScalar(48); scene.add(ORB.sun);
+  ORB.corona = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex([[0, "rgba(255,190,90,.95)"], [0.22, "rgba(255,140,30,.55)"], [0.45, "rgba(255,90,0,.12)"], [1, "rgba(255,60,0,0)"]]), blending: THREE.AdditiveBlending, depthWrite: false }));
+  ORB.corona.scale.setScalar(300); scene.add(ORB.corona);
+  ORB.rays = new THREE.Sprite(new THREE.SpriteMaterial({ map: canvasTex(512, 512, (g, w) => {
+    g.translate(w / 2, w / 2);
+    for (let i = 0; i < 90; i++) {
+      const a = (i / 90) * Math.PI * 2 + Math.random() * 0.05, len = w * (0.22 + Math.random() * 0.26);
+      const gr = g.createLinearGradient(0, 0, Math.cos(a) * len, Math.sin(a) * len);
+      gr.addColorStop(0, "rgba(255,170,60,.5)"); gr.addColorStop(1, "rgba(255,120,20,0)");
+      g.strokeStyle = gr; g.lineWidth = 1 + Math.random() * 2.5;
+      g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * len, Math.sin(a) * len); g.stroke();
+    }
+  }), blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.55 }));
+  ORB.rays.scale.setScalar(420); scene.add(ORB.rays);
+  ORB.sunLabel = new THREE.Sprite(new THREE.SpriteMaterial({ depthWrite: false, depthTest: false, transparent: true }));
+  ORB.sunLabel.scale.set(170, 42.5, 1); ORB.sunLabel.position.set(0, -84, 0); ORB.sunLabel.renderOrder = 10; scene.add(ORB.sunLabel);
+
+  // the planetary system: tilted disc with orbit rings and an asteroid belt
+  ORB.system = new THREE.Group();
+  ORB.system.rotation.x = 0.18; scene.add(ORB.system);
+  for (const rad of [140, 220, 300]) {
+    const pts = [];
+    for (let i = 0; i <= 200; i++) { const a = (i / 200) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * rad, 0, Math.sin(a) * rad)); }
+    ORB.system.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x9b8cff, transparent: true, opacity: 0.18 })));
+  }
+  const belt = new Float32Array(2600 * 3), bc = new Float32Array(2600 * 3);
+  for (let i = 0; i < 2600; i++) {
+    const a = Math.random() * Math.PI * 2, rr = 250 + (Math.random() + Math.random() - 1) * 16;
+    belt.set([Math.cos(a) * rr, (Math.random() - 0.5) * 7, Math.sin(a) * rr], i * 3);
+    const k = 0.5 + Math.random() * 0.5; bc.set([0.62 * k, 0.55 * k, 1.0 * k], i * 3);
+  }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute("position", new THREE.BufferAttribute(belt, 3)); bg.setAttribute("color", new THREE.BufferAttribute(bc, 3));
+  ORB.belt = new THREE.Points(bg, new THREE.PointsMaterial({ size: 2.2, map: dot, vertexColors: true, transparent: true, opacity: 0.7, depthWrite: false, blending: THREE.AdditiveBlending }));
+  ORB.system.add(ORB.belt);
+
+  // interaction
+  ORB.ray = new THREE.Raycaster(); ORB.mouse = new THREE.Vector2(-9, -9);
+  let down = null;
+  r.domElement.addEventListener("pointermove", (e) => {
+    const b = r.domElement.getBoundingClientRect();
+    ORB.mouse.set(((e.clientX - b.left) / b.width) * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1);
+    ORB.mx = e.clientX; ORB.my = e.clientY;
+  });
+  r.domElement.addEventListener("pointerleave", () => { ORB.mouse.set(-9, -9); });
+  r.domElement.addEventListener("pointerdown", (e) => (down = [e.clientX, e.clientY]));
+  r.domElement.addEventListener("pointerup", (e) => {
+    if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6 && ORB.hover) pickCoin(ORB.hover);
+    down = null;
+  });
+
+  const resize = () => {
+    const w = el.clientWidth, h = el.clientHeight;
+    r.setSize(w, h); ORB.composer.setSize(w, h);
+    cam.aspect = w / h;
+    cam.setViewOffset(w, h, 0, -h * 0.075, w, h); // push the system below the headline
+    cam.updateProjectionMatrix();
+  };
   addEventListener("resize", resize); resize();
+  new IntersectionObserver((es) => (ORB.visible = es[0].isIntersecting)).observe(el);
   ORB.clock = new THREE.Clock();
   ORB.ok = true;
-  (function loop() {
-    requestAnimationFrame(loop);
-    const t = ORB.clock.getElapsedTime();
-    for (const pl of ORB.planets) {
-      const a = pl.a0 + t * pl.speed;
-      pl.mesh.position.set(Math.cos(a) * pl.rad, Math.sin(a * 2 + pl.a0) * pl.wob, Math.sin(a) * pl.rad);
-    }
-    ORB.sun.scale.setScalar(46 + Math.sin(t * 1.7) * 1.5);
-    ORB.corona.scale.setScalar(64 + Math.sin(t * 1.1) * 4);
-    ORB.camera.position.x += (ORB.mouse.x * 160 - ORB.camera.position.x) * 0.03;
-    ORB.camera.position.y += (210 - ORB.mouse.y * 120 - ORB.camera.position.y) * 0.03;
-    ORB.camera.lookAt(0, 0, 0);
-    ORB.composer.render();
-  })();
+  loopOrbit();
 }
+
+function loopOrbit() {
+  requestAnimationFrame(loopOrbit);
+  if (!ORB.visible) return;
+  const dt = Math.min(0.05, ORB.clock.getDelta()), t = ORB.clock.elapsedTime;
+  ORB.intro = Math.min(1, t / 2.6);
+  const e = 1 - Math.pow(1 - ORB.intro, 3);
+  ORB.sunMat.uniforms.uTime.value = t;
+  ORB.sun.scale.setScalar(48 * (0.3 + 0.7 * e));
+  ORB.corona.scale.setScalar((300 + Math.sin(t * 1.3) * 14) * e);
+  ORB.rays.material.rotation = t * 0.03;
+  ORB.rays.scale.setScalar((420 + Math.sin(t * 0.7) * 30) * e);
+  ORB.belt.rotation.y = t * 0.02;
+  ORB.stars[1].material.opacity = 0.65 + Math.sin(t * 2.1) * 0.25;
+  // hover
+  let hit = null;
+  if (ORB.planets.length && ORB.mouse.x > -2) {
+    ORB.ray.setFromCamera(ORB.mouse, ORB.camera);
+    const h = ORB.ray.intersectObjects(ORB.planets.map((p) => p.sprite), false)[0];
+    hit = h ? h.object.userData.id : null;
+  }
+  if (hit !== ORB.hover) { ORB.hover = hit; showOrbitTip(hit); ORB.renderer.domElement.style.cursor = hit ? "pointer" : ""; if (ORB.controls) ORB.controls.autoRotate = !hit; }
+  if (hit) { const tip = $("#otip"); tip.style.left = Math.min(ORB.mx + 18, innerWidth - 220) + "px"; tip.style.top = ORB.my + 18 + "px"; }
+  for (const p of ORB.planets) {
+    const a = p.a0 + t * p.speed, rad = p.rad * (1 + (1 - e) * 2.2);
+    p.group.position.set(Math.cos(a) * rad, Math.sin(a * 2 + p.a0) * p.wob, Math.sin(a) * rad);
+    const k = p.id === ORB.hover ? 1.45 : 1;
+    p.cur += (k - p.cur) * 0.15;
+    p.sprite.scale.setScalar(p.size * p.cur * e);
+    p.sprite.material.opacity = e;
+    if (p.label) { p.label.material.opacity = e * (p.id === ORB.hover ? 1 : 0.9); p.label.position.y = -p.size * 0.4 * p.cur - 8; }
+  }
+  ORB.controls?.update();
+  ORB.composer.render();
+}
+
+function showOrbitTip(id) {
+  const tip = $("#otip");
+  if (!id || !BY[id]) { tip.hidden = true; return; }
+  const n = BY[id], c = n.corr_btc?.["90"];
+  tip.innerHTML = `<div class="t">${icon(id, 22)}${esc(n.name)}</div><div class="px">$${price(n.price)} ${colored(n.chg1d)}</div>
+    <div class="muted">${id === "BTC" ? "The leader" : c == null ? "" : c >= 0.8 ? "Follows Bitcoin very closely" : c >= 0.5 ? "Mostly follows Bitcoin" : "Goes its own way"}</div><div class="hint">Click to open</div>`;
+  tip.hidden = false;
+}
+
 function updateOrbit() {
   if (!ORB.ok) return;
-  for (const pl of ORB.planets) { ORB.system.remove(pl.mesh); pl.mesh.material.dispose(); }
+  const btc = BY.BTC;
+  if (btc) {
+    ORB.sunLabel.material.map?.dispose();
+    ORB.sunLabel.material.map = labelTex("BITCOIN", `$${price(btc.price)}  ${pct(btc.chg1d)}`, (btc.chg1d ?? 0) >= 0 ? "#34d399" : "#fb7185");
+    ORB.sunLabel.material.needsUpdate = true;
+  }
+  for (const p of ORB.planets) { ORB.system.remove(p.group); p.sprite.material.map?.dispose(); p.label?.material.map?.dispose(); }
   ORB.planets = [];
   const list = coins().filter((n) => n.id !== "BTC");
   const maxCap = Math.max(...list.map((n) => n.mcap || 1));
   list.forEach((n, i) => {
-    const ring = i < 8 ? 0 : i < 22 ? 1 : 2, rad = [120, 185, 250][ring];
-    const v = clamp((n.chg1d ?? 0) / 6, -1, 1);
-    const col = new THREE.Color("#5a6078").lerp(new THREE.Color(v >= 0 ? "#34d399" : "#fb7185"), 0.35 + 0.65 * Math.abs(v));
-    const mesh = new THREE.Mesh(ORB.sphere, new THREE.MeshStandardMaterial({ color: col, emissive: col.clone().multiplyScalar(0.5), roughness: 0.4 }));
-    mesh.scale.setScalar(4 + Math.sqrt((n.mcap || 0) / maxCap) * 15);
-    ORB.system.add(mesh);
-    ORB.planets.push({ mesh, rad, a0: (i * 2.39996) % (Math.PI * 2), speed: 0.16 / (ring + 1) * (1 + (i % 3) * 0.12), wob: 6 + (i % 4) * 3 });
+    const ring = i < 9 ? 0 : i < 24 ? 1 : 2, rad = [140, 220, 300][ring];
+    const size = 22 + Math.sqrt((n.mcap || 0) / maxCap) * 50;
+    const group = new THREE.Group();
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: planetTex(n, null), transparent: true, depthWrite: false }));
+    sprite.userData.id = n.id; group.add(sprite);
+    let label = null;
+    if (i < 22) {
+      label = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex(n.id, pct(n.chg1d), (n.chg1d ?? 0) >= 0 ? "#34d399" : "#fb7185"), transparent: true, depthWrite: false }));
+      label.scale.set(64, 16, 1); group.add(label);
+    }
+    ORB.system.add(group);
+    const p = { id: n.id, group, sprite, label, size, rad, cur: 1, a0: (i * 2.39996) % (Math.PI * 2), speed: (0.13 / Math.sqrt(ring + 1)) * (1 + (i % 3) * 0.08), wob: 4 + (i % 4) * 3 };
+    ORB.planets.push(p);
+    if (n.image) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => { if (!ORB.planets.includes(p)) return; p.sprite.material.map?.dispose(); p.sprite.material.map = planetTex(n, img); p.sprite.material.needsUpdate = true; };
+      img.src = n.image;
+    }
   });
 }
 
